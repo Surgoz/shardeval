@@ -19,8 +19,8 @@ Supported asserts: ``equals`` (exact scorer), ``contains`` and
 ``icontains`` (contains scorer, which is already case-insensitive),
 list-valued ``contains-all``/``icontains-all`` (every fragment must
 appear), and list-valued ``contains-any``/``icontains-any`` (at
-least one fragment must appear). Anything else -- ``llm-rubric``,
-``regex``, ``not-*``, extra
+least one fragment must appear), and ``regex`` (case-insensitive search).
+Anything else -- ``llm-rubric``, ``not-*``, extra
 asserts beyond the first
 supported one -- is reported in the returned ``skipped`` list, never
 silently dropped. A test with no supported assert is skipped whole
@@ -43,10 +43,11 @@ import json
 import re
 from pathlib import Path
 
-from .core import Task
+from .core import Task, _regex_pattern
 
 _SUPPORTED = {
     "equals": "exact",
+    "regex": "regex",
     "contains": "contains",
     "icontains": "contains",
     "contains-all": "contains-all",
@@ -141,6 +142,9 @@ def _pick_assert(asserts: list, vars_: dict, where: str, skipped: list):
                 )
                 continue
             rendered = " | ".join(fragments)
+        elif atype == "regex" and not isinstance(value, str):
+            skipped.append(f"{where}: regex needs a string pattern, skipped")
+            continue
         elif not isinstance(value, (str, int, float)):
             skipped.append(f"{where}: unsupported assert type {atype!r} skipped")
             continue
@@ -150,6 +154,12 @@ def _pick_assert(asserts: list, vars_: dict, where: str, skipped: list):
                 skipped.append(
                     f"{where}: assert value {value!r} needs a missing var"
                 )
+                continue
+        if atype == "regex":
+            try:
+                _regex_pattern(rendered)
+            except ValueError as exc:
+                skipped.append(f"{where}: {exc}, skipped")
                 continue
         if chosen is not None:
             skipped.append(

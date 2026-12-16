@@ -23,7 +23,16 @@ Message = dict  # {"role": "user"|"assistant", "content": str}
 ModelFn = Callable[[list], str]
 
 
-SCORERS = ("exact", "contains", "contains-all", "contains-any")
+SCORERS = ("exact", "contains", "contains-all", "contains-any", "regex")
+
+
+def _regex_pattern(answer: str) -> re.Pattern:
+    if not isinstance(answer, str) or not answer:
+        raise ValueError("regex needs a non-empty string pattern")
+    try:
+        return re.compile(answer, re.IGNORECASE)
+    except (re.error, OverflowError) as exc:
+        raise ValueError(f"invalid regex: {exc}") from exc
 
 
 def answer_fragments(answer: str) -> list[str]:
@@ -39,9 +48,14 @@ class Task:
     # the task file is joined into this form by from_dict).
     answer: str
     shards: tuple = ()  # pre-sharded reveal steps; empty = auto-shard
-    scorer: str = "contains"  # exact | contains | contains-all | contains-any
+    scorer: str = "contains"  # exact | contains | contains-all | contains-any | regex
 
     def __post_init__(self):
+        if self.scorer == "regex":
+            try:
+                _regex_pattern(self.answer)
+            except ValueError as exc:
+                raise ValueError(f"task {self.id!r}: {exc}") from exc
         if self.scorer not in SCORERS:
             raise ValueError(
                 f"task {self.id!r}: unknown scorer {self.scorer!r} "
@@ -58,6 +72,8 @@ class Task:
     @classmethod
     def from_dict(cls, d: dict) -> "Task":
         answer = d["answer"]
+        if d.get("scorer") == "regex" and not isinstance(answer, str):
+            raise ValueError(f"task {d.get('id')!r}: regex needs a string pattern")
         if isinstance(answer, (list, tuple)):
             fragments = [str(f).strip() for f in answer if str(f).strip()]
             if not fragments:
@@ -157,6 +173,8 @@ def _norm(s: str) -> str:
 
 
 def score(task: Task, reply: str) -> bool:
+    if task.scorer == "regex":
+        return _regex_pattern(task.answer).search(reply) is not None
     if task.scorer == "exact":
         return _norm(reply) == _norm(task.answer)
     if task.scorer in ("contains-all", "contains-any"):
@@ -242,7 +260,7 @@ _COMMIT_HINTS = ("the answer is", "final answer", "therefore", "so the")
 
 def _looks_committed(reply: str, task: Task) -> bool:
     low = reply.lower()
-    if task.scorer in ("contains-all", "contains-any"):
+    if task.scorer in ("contains-all", "contains-any", "regex"):
         answered = score(task, reply)
     else:
         answered = _norm(task.answer) in _norm(reply)

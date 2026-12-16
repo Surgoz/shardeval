@@ -10,7 +10,7 @@ input):
 
 ``id``, ``prompt`` and ``answer`` columns are required; ``shards``
 (optional, ``|``-separated reveal steps) and ``scorer`` (optional:
-``contains`` default, ``exact``, ``contains-all`` or
+``contains`` default, ``exact``, ``regex``, ``contains-all`` or
 ``contains-any`` with a
 ``|``-separated answer) may be omitted. Header names are matched
 case-insensitively. Quoting follows the stdlib ``csv`` module, so
@@ -78,7 +78,9 @@ def tasks_from_csv(text: str) -> tuple[list[Task], list[str]]:
             continue  # fully blank row
         task_id = cell(row, "id")
         prompt = cell(row, "prompt")
-        answer = cell(row, "answer")
+        scorer = cell(row, "scorer") or "contains"
+        # Leading and trailing spaces can be part of a pattern.
+        answer = row[columns["answer"]] if scorer == "regex" else cell(row, "answer")
         absent = [name for name, value in
                   (("id", task_id), ("prompt", prompt), ("answer", answer))
                   if not value]
@@ -90,7 +92,6 @@ def tasks_from_csv(text: str) -> tuple[list[Task], list[str]]:
             skipped.append(f"line {line}: duplicate id {task_id!r}, "
                            "row skipped")
             continue
-        scorer = cell(row, "scorer") or "contains"
         if scorer not in SCORERS:
             skipped.append(f"line {line}: unknown scorer {scorer!r} "
                            f"(expected one of {', '.join(SCORERS)}), "

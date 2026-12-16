@@ -23,6 +23,15 @@ class TestCsvImport(unittest.TestCase):
         self.assertIn("line 4", skipped[0])
         self.assertIn("missing answer", skipped[0])
 
+    def test_regex_preserves_pattern_and_reports_bad_rows(self):
+        tasks, skipped = tasks_from_csv(
+            'id,prompt,answer,scorer\nbad,Q,[,regex\nok,Q," (a|b) ",regex\n'
+        )
+        self.assertEqual([(t.scorer, t.answer) for t in tasks], [("regex", " (a|b) ")])
+        self.assertEqual(len(skipped), 1)
+        self.assertIn("line 2", skipped[0])
+        self.assertIn("invalid regex", skipped[0])
+
     def test_minimal_columns_and_case_insensitive_header(self):
         tasks, skipped = tasks_from_csv(
             "ID,Prompt,ANSWER\nq1,Two plus two?,4\n")

@@ -16,6 +16,30 @@ HAS_YAML = importlib.util.find_spec("yaml") is not None
 
 
 class TestPromptfooImport(unittest.TestCase):
+    def test_regex_validates_rendered_patterns(self):
+        tasks, skipped = tasks_from_promptfoo({
+            "prompts": ["Give a code"],
+            "tests": [
+                {"vars": {"prefix": prefix},
+                 "assert": [{"type": "regex", "value": r"{{prefix}}-\d{2}"}]}
+                for prefix in ("[", "AB")
+            ],
+        })
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0].scorer, "regex")
+        self.assertTrue(score(tasks[0], "Code: ab-12"))
+        self.assertFalse(score(tasks[0], "AB-X"))
+        self.assertTrue(any("invalid regex" in reason for reason in skipped))
+
+    def test_bad_regex_does_not_hide_next_supported_assert(self):
+        tasks, skipped = tasks_from_promptfoo({
+            "prompts": ["Give a code"],
+            "tests": [{"assert": [{"type": "regex", "value": "("},
+                                  {"type": "equals", "value": "ok"}]}],
+        })
+        self.assertEqual(tasks[0].scorer, "exact")
+        self.assertIn("invalid regex", skipped[0])
+
     def test_json_fixture(self):
         tasks, skipped = load_promptfoo(FIXTURES / "promptfoo.json")
         self.assertEqual(skipped, [])

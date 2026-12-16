@@ -90,12 +90,34 @@ class TestScoring(unittest.TestCase):
             Task.from_dict({"id": "t", "prompt": "p", "answer": [],
                             "scorer": "contains-any"})
 
+    def test_regex_search_preserves_reply_format(self):
+        task = Task("t", "p", r"(red|blue)  \d+\.", scorer="regex")
+        self.assertTrue(score(task, "Result: BLUE  42."))
+        self.assertFalse(score(task, "Result: blue 42."))
+        self.assertFalse(score(task, "Result: red  42"))
+
+    def test_regex_jsonl_validates_before_running(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tasks.jsonl"
+            row = dict(id="code", prompt="Code?", answer=r"OK-\d+", scorer="regex")
+            path.write_text(json.dumps(row))
+            self.assertTrue(score(load_tasks(path)[0], "Found ok-123"))
+            for bad in ("[", "", ["a", "b"], None):
+                path.write_text(json.dumps(dict(row, answer=bad)))
+                with self.assertRaisesRegex(ValueError, "code.*regex"):
+                    load_tasks(path)
+
     def test_unknown_scorer_rejected(self):
         with self.assertRaises(ValueError):
-            Task("t", "p", "a", scorer="regex")
+            Task("t", "p", "a", scorer="unknown")
 
 
 class TestRun(unittest.TestCase):
+    def test_regex_detects_early_answer(self):
+        task = Task("t", "p", r"OK-\d+", shards=("first", "last"), scorer="regex")
+        report = run_eval([task], lambda messages: "Code: ok-42")
+        self.assertEqual(report.premature_rate, 1.0)
+
     def test_paired_conditions_and_drop(self):
         report = run_eval([TASK], demo_model())
         self.assertEqual(report.rate("FULL"), 1.0)

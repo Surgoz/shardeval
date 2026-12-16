@@ -46,7 +46,13 @@ Tasks are JSONL — `id`, `prompt`, `answer`, optional pre-made `shards`
 and `scorer` (`contains` default, `exact`, `contains-all` for
 multi-fact answers, or `contains-any` when any of several phrasings
 passes — for both, `answer` is a list or a `|`-separated string and
-fragments match case-insensitively):
+fragments match case-insensitively). For `regex`, supply one non-empty
+Python regular expression as `answer`. It searches the original reply
+case-insensitively, preserving whitespace and punctuation. For example,
+`"answer": "order-[0-9]+", "scorer": "regex"` matches `See ORDER-42.`
+Use trusted patterns only. Python's regex engine has no match timeout.
+
+Here is a JSONL task using the default scorer.
 
 ```json
 {"id": "refund-1", "prompt": "Order 8812 arrived damaged. It cost $40. Refund policy is full refund within 30 days. It arrived 5 days ago. How much should we refund?", "answer": "40"}
@@ -88,8 +94,9 @@ templates with `{{vars}}`, `tests` with `vars` + `assert`, plus
 `defaultTest.assert`). `equals` maps to the exact scorer, `contains` /
 `icontains` to the contains scorer, list-valued `contains-all` /
 `icontains-all` to the contains-all scorer, and list-valued
-`contains-any` / `icontains-any` to the contains-any scorer. Unsupported asserts (`llm-rubric`,
-`regex`, `not-*`, extra asserts past the first supported one) and
+`contains-any` / `icontains-any` to the contains-any scorer.
+`regex` uses the case-insensitive Python search described above.
+Unsupported asserts (`llm-rubric`, `not-*`, extra asserts past the first supported one) and
 unimportable tests are reported on stderr, never silently dropped —
 check that output before trusting the pass rates, since a dropped
 assert makes a task easier than promptfoo had it.
